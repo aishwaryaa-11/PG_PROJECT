@@ -1,27 +1,14 @@
 services:
   - type: web
     name: staymate-backend
-    env: node
-    plan: free
+    runtime: node
     rootDir: server
     buildCommand: npm install
     startCommand: node server.js
     envVars:
-      - key: PORT
-        value: 5000
       - key: NODE_ENV
         value: production
       - key: MONGO_URI
-        sync: false # User will provide their MongoDB Atlas URL in the Render UI
-        placeholder: "mongodb+srv://..."
+        sync: false
       - key: JWT_SECRET
-        generateValue: true # Generates a secure random secret if not provided
-      - key: CLOUDINARY_CLOUD_NAME
-        sync: false
-        placeholder: "Optional Cloudinary name"
-      - key: CLOUDINARY_API_KEY
-        sync: false
-        placeholder: "Optional Cloudinary API key"
-      - key: CLOUDINARY_API_SECRET
-        sync: false
-        placeholder: "Optional Cloudinary API secret"
+        generateValue: true
