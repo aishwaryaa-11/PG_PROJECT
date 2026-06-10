@@ -6,7 +6,7 @@ export interface Student {
   id: string;
   name: string;
   email: string;
-  role: 'student' | 'owner';
+  role: 'student' | 'owner' | 'admin';
   college?: string;
   course?: string;
   year?: string;
@@ -29,7 +29,7 @@ interface AuthContextType {
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (userData: Omit<Student, 'id' | 'avatarUrl'> & { password: string; avatarFile?: File }) => Promise<void>;
+  register: (userData: Omit<Student, 'id' | 'avatarUrl'> & { password: string; avatarFile?: File; adminPasscode?: string }) => Promise<void>;
   logout: () => void;
   updateProfile: (updatedData: Partial<Student> & { avatarFile?: File }) => Promise<void>;
 }
@@ -125,7 +125,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const register = async (userData: Omit<Student, 'id' | 'avatarUrl'> & { password: string; avatarFile?: File }) => {
+  const register = async (userData: Omit<Student, 'id' | 'avatarUrl'> & { password: string; avatarFile?: File; adminPasscode?: string }) => {
     setLoading(true);
     try {
       const formData = new FormData();
@@ -136,6 +136,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (userData.college) formData.append('college', userData.college);
       if (userData.course) formData.append('course', userData.course);
       if (userData.year) formData.append('year', userData.year);
+      if (userData.adminPasscode) formData.append('adminPasscode', userData.adminPasscode);
       if (userData.avatarFile) {
         formData.append('avatar', userData.avatarFile);
       }

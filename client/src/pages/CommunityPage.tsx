@@ -422,9 +422,27 @@ export const CommunityPage: React.FC = () => {
 
         {/* Feed List */}
         {loading ? (
-          <div className="text-center py-20 bg-white border border-slate-100 rounded-3xl shadow-sm flex flex-col items-center justify-center">
-            <Loader2 className="h-8 w-8 text-primary-500 animate-spin mb-3" />
-            <p className="text-slate-500 text-xs font-semibold">Loading feed discussions...</p>
+          <div className="space-y-6">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4 animate-pulse">
+                <div className="flex items-center space-x-3">
+                  <div className="h-10 w-10 rounded-full bg-slate-100" />
+                  <div className="space-y-1.5 flex-grow">
+                    <div className="h-4 bg-slate-200 rounded w-1/4" />
+                    <div className="h-3 bg-slate-100 rounded w-1/3" />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="h-5 bg-slate-200 rounded w-3/4" />
+                  <div className="h-3.5 bg-slate-100 rounded w-full" />
+                  <div className="h-3.5 bg-slate-100 rounded w-5/6" />
+                </div>
+                <div className="flex space-x-4 pt-2 border-t border-slate-50">
+                  <div className="h-5 bg-slate-200 rounded w-12" />
+                  <div className="h-5 bg-slate-200 rounded w-16" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : error ? (
           <div className="p-8 bg-rose-50 border border-rose-100 rounded-3xl text-center space-y-3 shadow-sm">

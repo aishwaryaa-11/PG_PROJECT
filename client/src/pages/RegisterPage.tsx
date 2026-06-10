@@ -15,6 +15,7 @@ export const RegisterPage: React.FC = () => {
     college: '',
     course: '',
     year: '1st Year',
+    adminPasscode: '',
   });
 
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +24,7 @@ export const RegisterPage: React.FC = () => {
   // If already logged in, redirect
   React.useEffect(() => {
     if (user) {
-      const target = user.role === 'owner' ? '/owner-dashboard' : '/profile';
+      const target = user.role === 'admin' ? '/admin-dashboard' : user.role === 'owner' ? '/owner-dashboard' : '/profile';
       navigate(target, { replace: true });
     }
   }, [user, navigate]);
@@ -39,11 +40,20 @@ export const RegisterPage: React.FC = () => {
     e.preventDefault();
     setError(null);
 
-    const { name, email, password, role, college, course, year } = formData;
+    const { name, email, password, role, college, course, year, adminPasscode } = formData;
 
     if (role === 'student') {
       if (!name || !email || !password || !college || !course || !year) {
         setError('Please fill in all the required fields.');
+        return;
+      }
+    } else if (role === 'admin') {
+      if (!name || !email || !password || !adminPasscode) {
+        setError('Please fill in all the required fields.');
+        return;
+      }
+      if (adminPasscode !== 'staymate_super_admin_passcode_2026') {
+        setError('Incorrect Admin passcode.');
         return;
       }
     } else {
@@ -64,10 +74,13 @@ export const RegisterPage: React.FC = () => {
         name,
         email,
         password,
-        role: role as 'student' | 'owner',
+        role: role as 'student' | 'owner' | 'admin',
         ...(role === 'student' ? { college, course, year } : {}),
+        ...(role === 'admin' ? { adminPasscode } : {}),
       });
-      if (role === 'owner') {
+      if (role === 'admin') {
+        navigate('/admin-dashboard');
+      } else if (role === 'owner') {
         navigate('/owner-dashboard');
       } else {
         navigate('/profile');
@@ -90,7 +103,7 @@ export const RegisterPage: React.FC = () => {
             <Sparkles className="h-6 w-6" />
           </div>
           <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-            Create {formData.role === 'student' ? 'Student' : 'Owner'} Account
+            Create {formData.role === 'student' ? 'Student' : formData.role === 'admin' ? 'Admin' : 'Owner'} Account
           </h2>
           <p className="mt-2 text-sm text-slate-500 font-semibold">
             Join StayMate to connect with PGs and roommates
@@ -110,24 +123,35 @@ export const RegisterPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setFormData({ ...formData, role: 'student' })}
-              className={`flex-1 py-3 text-sm font-bold rounded-xl transition duration-200 cursor-pointer ${
+              className={`flex-1 py-3 text-sm font-bold rounded-xl transition duration-200 cursor-pointer text-center ${
                 formData.role === 'student'
                   ? 'bg-white text-primary-600 shadow-md shadow-slate-200/50'
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              I am a Student
+              Student
             </button>
             <button
               type="button"
               onClick={() => setFormData({ ...formData, role: 'owner' })}
-              className={`flex-1 py-3 text-sm font-bold rounded-xl transition duration-200 cursor-pointer ${
+              className={`flex-1 py-3 text-sm font-bold rounded-xl transition duration-200 cursor-pointer text-center ${
                 formData.role === 'owner'
                   ? 'bg-white text-primary-600 shadow-md shadow-slate-200/50'
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              I am a PG Owner
+              PG Owner
+            </button>
+            <button
+              type="button"
+              onClick={() => setFormData({ ...formData, role: 'admin' })}
+              className={`flex-1 py-3 text-sm font-bold rounded-xl transition duration-200 cursor-pointer text-center ${
+                formData.role === 'admin'
+                  ? 'bg-white text-primary-600 shadow-md shadow-slate-200/50'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Admin
             </button>
           </div>
 
@@ -166,7 +190,7 @@ export const RegisterPage: React.FC = () => {
                   required
                   value={formData.email}
                   onChange={handleChange}
-                  placeholder={formData.role === 'student' ? "johndoe@college.edu" : "owner@staymate.com"}
+                  placeholder={formData.role === 'student' ? "johndoe@college.edu" : formData.role === 'admin' ? "admin@staymate.com" : "owner@staymate.com"}
                   className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition"
                 />
               </div>
@@ -258,6 +282,27 @@ export const RegisterPage: React.FC = () => {
                 </div>
               </>
             )}
+            
+            {formData.role === 'admin' && (
+              <div className="col-span-1 md:col-span-2">
+                <label htmlFor="adminPasscode" className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                  Secret Admin Passcode
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
+                  <input
+                    id="adminPasscode"
+                    name="adminPasscode"
+                    type="password"
+                    required={formData.role === 'admin'}
+                    value={formData.adminPasscode}
+                    onChange={handleChange}
+                    placeholder="Enter super-admin passcode"
+                    className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <button
@@ -271,7 +316,7 @@ export const RegisterPage: React.FC = () => {
                 <span>Creating Account...</span>
               </>
             ) : (
-              <span>Register as {formData.role === 'student' ? 'Student' : 'PG Owner'}</span>
+              <span>Register as {formData.role === 'student' ? 'Student' : formData.role === 'admin' ? 'Admin' : 'PG Owner'}</span>
             )}
           </button>
         </form>

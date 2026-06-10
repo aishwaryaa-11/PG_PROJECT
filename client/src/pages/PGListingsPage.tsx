@@ -454,8 +454,21 @@ export const PGListingsPage: React.FC = () => {
           </div>
 
           {loadingPGs ? (
-            <div className="flex justify-center items-center py-20">
-              <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-primary-600 border-r-2 border-slate-200"></div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className="bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-sm space-y-4 pb-6 animate-pulse">
+                  <div className="h-52 bg-slate-100 w-full" />
+                  <div className="px-6 space-y-2">
+                    <div className="h-3.5 bg-slate-100 w-1/4 rounded" />
+                    <div className="h-5 bg-slate-200 w-3/4 rounded" />
+                    <div className="h-4 bg-slate-100 w-full rounded" />
+                  </div>
+                  <div className="px-6 pt-4 border-t border-slate-50 flex justify-between items-center">
+                    <div className="h-6 bg-slate-200 w-20 rounded" />
+                    <div className="h-8 bg-slate-300 w-24 rounded" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : pgsList.length === 0 ? (
             <div className="bg-white border border-slate-100 rounded-3xl p-12 text-center space-y-4 shadow-sm">

@@ -15,13 +15,19 @@ export const LoginPage: React.FC = () => {
   // If already logged in, redirect to dashboard or profile
   React.useEffect(() => {
     if (user) {
-      const target = user.role === 'owner' ? '/owner-dashboard' : '/profile';
+      const target = user.role === 'admin' ? '/admin-dashboard' : user.role === 'owner' ? '/owner-dashboard' : '/profile';
       navigate(target, { replace: true });
     }
   }, [user, navigate]);
 
   // Read state to redirect user back to original page
-  const from = (location.state as any)?.from?.pathname || '/profile';
+  const getDefaultTarget = () => {
+    if (!user) return '/profile';
+    if (user.role === 'admin') return '/admin-dashboard';
+    if (user.role === 'owner') return '/owner-dashboard';
+    return '/profile';
+  };
+  const from = (location.state as any)?.from?.pathname || getDefaultTarget();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -12,7 +12,8 @@ import { RoommatesPage } from './pages/RoommatesPage';
 import { OwnerDashboardPage } from './pages/OwnerDashboardPage';
 import { CommunityPage } from './pages/CommunityPage';
 import { ChatPage } from './pages/ChatPage';
-import { MarketplacePage } from './pages/MockPages';
+import { MarketplacePage } from './pages/MarketplacePage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
 
 function App() {
   return (
@@ -31,7 +32,7 @@ function App() {
               <Route
                 path="/roommates"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['student']}>
                     <RoommatesPage />
                   </ProtectedRoute>
                 }
@@ -43,7 +44,7 @@ function App() {
               <Route
                 path="/dashboard"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['student']}>
                     <DashboardPage />
                   </ProtectedRoute>
                 }
@@ -51,8 +52,16 @@ function App() {
               <Route
                 path="/owner-dashboard"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['owner']}>
                     <OwnerDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin-dashboard"
+                element={
+                  <ProtectedRoute allowedRoles={['admin']}>
+                    <AdminDashboardPage />
                   </ProtectedRoute>
                 }
               />

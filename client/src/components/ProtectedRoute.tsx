@@ -5,9 +5,10 @@ import { Loader2 } from 'lucide-react';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
+  allowedRoles?: ('student' | 'owner' | 'admin')[];
 }
 
-export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles }) => {
   const { user, loading } = useAuth();
   const location = useLocation();
 
@@ -23,6 +24,16 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   if (!user) {
     // Redirect them to the login page, but save the current location they were trying to go to
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  // Check if role is allowed
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    // Redirect unauthorized users to their respective default dashboard
+    let redirectPath = '/dashboard';
+    if (user.role === 'owner') redirectPath = '/owner-dashboard';
+    if (user.role === 'admin') redirectPath = '/admin-dashboard';
+    
+    return <Navigate to={redirectPath} replace />;
   }
 
   return <>{children}</>;

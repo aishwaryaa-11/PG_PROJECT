@@ -76,9 +76,9 @@ export const Navbar: React.FC = () => {
                   <span>Chat</span>
                 </Link>
                 <Link
-                  to={user.role === 'owner' ? '/owner-dashboard' : '/dashboard'}
+                  to={user.role === 'admin' ? '/admin-dashboard' : user.role === 'owner' ? '/owner-dashboard' : '/dashboard'}
                   className={`flex items-center space-x-2 px-3 py-1.5 rounded-full border transition-all duration-200 ${
-                    isActive(user.role === 'owner' ? '/owner-dashboard' : '/dashboard')
+                    isActive(user.role === 'admin' ? '/admin-dashboard' : user.role === 'owner' ? '/owner-dashboard' : '/dashboard')
                       ? 'border-primary-500 bg-primary-50 text-primary-700'
                       : 'border-slate-200 hover:border-slate-300 text-slate-700 hover:bg-slate-50'
                   }`}
@@ -89,7 +89,7 @@ export const Navbar: React.FC = () => {
                     className="h-6 w-6 rounded-full object-cover ring-2 ring-primary-100"
                   />
                   <span className="text-xs font-semibold max-w-[150px] truncate">
-                    {user.role === 'owner' ? 'Owner Dashboard' : user.name.split(' ')[0]}
+                    {user.role === 'admin' ? 'Admin Dashboard' : user.role === 'owner' ? 'Owner Dashboard' : user.name.split(' ')[0]}
                   </span>
                 </Link>
                 <button
@@ -174,12 +174,12 @@ export const Navbar: React.FC = () => {
                 </Link>
                  <div className="grid grid-cols-4 gap-1.5 pt-2">
                   <Link
-                    to={user.role === 'owner' ? '/owner-dashboard' : '/dashboard'}
+                    to={user.role === 'admin' ? '/admin-dashboard' : user.role === 'owner' ? '/owner-dashboard' : '/dashboard'}
                     onClick={() => setIsOpen(false)}
                     className="flex items-center justify-center space-x-1 px-1 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 text-center truncate"
                   >
                     <LayoutDashboard className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{user.role === 'owner' ? 'Owner' : 'Db'}</span>
+                    <span className="truncate">{user.role === 'admin' ? 'Admin' : user.role === 'owner' ? 'Owner' : 'Db'}</span>
                   </Link>
                   <Link
                     to="/chat"

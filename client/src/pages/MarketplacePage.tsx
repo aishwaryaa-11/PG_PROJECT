@@ -225,6 +225,26 @@ export const MarketplacePage: React.FC = () => {
     navigate(`/chat?userId=${sellerId}`);
   };
 
+  // Loading Skeletons
+  const renderSkeletons = () => (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+      {[1, 2, 3].map(n => (
+        <div key={n} className="bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-sm space-y-4 pb-6">
+          <div className="h-48 bg-slate-100 animate-pulse w-full" />
+          <div className="px-6 space-y-2">
+            <div className="h-3.5 bg-slate-100 w-1/4 rounded animate-pulse" />
+            <div className="h-5 bg-slate-200 w-3/4 rounded animate-pulse" />
+            <div className="h-4 bg-slate-100 w-full rounded animate-pulse" />
+          </div>
+          <div className="px-6 pt-4 border-t border-slate-50 flex justify-between items-center">
+            <div className="h-6 bg-slate-200 w-20 rounded animate-pulse" />
+            <div className="h-8 bg-slate-200 w-28 rounded animate-pulse" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       {/* Toast Notification */}
@@ -247,7 +267,7 @@ export const MarketplacePage: React.FC = () => {
           <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">Student Marketplace</h2>
           <p className="text-slate-500 font-semibold text-sm mt-1">Buy and sell study materials, furniture, cycles, and gear with peers</p>
         </div>
-        {user && (
+        {user && user.role === 'student' && (
           <button 
             onClick={() => setShowCreateModal(true)}
             className="flex items-center justify-center space-x-1.5 px-5 py-3 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-primary-200 cursor-pointer shrink-0"
@@ -294,10 +314,7 @@ export const MarketplacePage: React.FC = () => {
 
       {/* Marketplace Grid */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-20 bg-white border border-slate-100 rounded-3xl shadow-sm">
-          <Loader2 className="h-10 w-10 text-primary-500 animate-spin mb-4" />
-          <p className="text-slate-500 font-bold text-sm">Loading listings...</p>
-        </div>
+        renderSkeletons()
       ) : error ? (
         <div className="p-8 bg-rose-50 border border-rose-100 rounded-3xl text-center space-y-3">
           <AlertCircle className="h-10 w-10 text-rose-500 mx-auto" />
@@ -329,7 +346,7 @@ export const MarketplacePage: React.FC = () => {
                   {/* Photo Wrapper */}
                   <div className="relative h-48 bg-slate-100 overflow-hidden">
                     <img 
-                      src={item.image} 
+                      src={item.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&q=80&w=600'} 
                       alt={item.title} 
                       className="w-full h-full object-cover group-hover:scale-103 transition duration-500" 
                     />
@@ -340,7 +357,7 @@ export const MarketplacePage: React.FC = () => {
                     {isMyListing && (
                       <button
                         onClick={(e) => handleDeleteItem(e, item._id)}
-                        className="absolute top-3 right-3 p-2 bg-white/95 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-full transition shadow-md"
+                        className="absolute top-3 right-3 p-2 bg-white/95 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-full transition shadow-md cursor-pointer"
                         title="Delete Listing"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -351,7 +368,7 @@ export const MarketplacePage: React.FC = () => {
                   {/* Content details */}
                   <div className="p-6 space-y-2">
                     <span className="text-[10px] font-bold text-primary-600 uppercase tracking-widest block">{item.category}</span>
-                    <h3 className="text-base font-extrabold text-slate-950 leading-snug line-clamp-1">{item.title}</h3>
+                    <h3 className="text-base font-extrabold text-slate-955 leading-snug line-clamp-1">{item.title}</h3>
                     <p className="text-xs text-slate-600 font-semibold leading-relaxed line-clamp-2">{item.description}</p>
                     
                     {/* Seller details */}
@@ -369,7 +386,7 @@ export const MarketplacePage: React.FC = () => {
                 {/* Footer Pricing & CTA */}
                 <div className="px-6 pb-6 pt-4 border-t border-slate-50 flex items-center justify-between bg-slate-50/20">
                   <span className="text-xl font-extrabold text-slate-950 font-mono">₹{item.price.toLocaleString()}</span>
-                  {!isMyListing && (
+                  {!isMyListing && user?.role === 'student' && (
                     <button 
                       onClick={(e) => handleContactSeller(e, item.seller?._id)}
                       className="px-4.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow"

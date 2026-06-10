@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { logActivity } from '../utils/activityLogger.js';
 
 // Helper to generate JWT
 const generateToken = (id) => {
@@ -20,10 +21,12 @@ const getLocalServerOrigin = (req) => {
 // @access  Public
 export const registerUser = async (req, res) => {
   try {
-    const { name, email, password, college, course, year } = req.body;
+    const { name, email, password, role, college, course, year, adminPasscode } = req.body;
 
-    if (!name || !email || !password || !college || !course || !year) {
-      return res.status(400).json({ success: false, message: 'All registration fields are required' });
+    const selectedRole = role || 'student';
+
+    if (selectedRole === 'admin' && adminPasscode !== 'staymate_super_admin_passcode_2026') {
+      return res.status(401).json({ success: false, message: 'Unauthorized: Invalid Admin passcode' });
     }
 
     // Check if user already exists
@@ -50,19 +53,28 @@ export const registerUser = async (req, res) => {
       name,
       email,
       password,
-      college,
-      course,
-      year,
+      role: selectedRole,
+      college: selectedRole === 'student' ? college : undefined,
+      course: selectedRole === 'student' ? course : undefined,
+      year: selectedRole === 'student' ? year : undefined,
       avatarUrl,
     });
 
     if (user) {
+      await logActivity(
+        user._id,
+        'USER_REGISTER',
+        `User registered successfully: ${user.name} (Role: ${user.role})`,
+        req
+      );
+
       res.status(201).json({
         success: true,
         data: {
           _id: user._id,
           name: user.name,
           email: user.email,
+          role: user.role,
           college: user.college,
           course: user.course,
           year: user.year,
@@ -95,12 +107,20 @@ export const loginUser = async (req, res) => {
     const user = await User.findOne({ email });
 
     if (user && (await user.comparePassword(password))) {
+      await logActivity(
+        user._id,
+        'USER_LOGIN',
+        `User logged in successfully: ${user.name} (Role: ${user.role})`,
+        req
+      );
+
       res.json({
         success: true,
         data: {
           _id: user._id,
           name: user.name,
           email: user.email,
+          role: user.role,
           college: user.college,
           course: user.course,
           year: user.year,
@@ -159,12 +179,21 @@ export const updateUserProfile = async (req, res) => {
       }
 
       const updatedUser = await user.save();
+
+      await logActivity(
+        updatedUser._id,
+        'USER_PROFILE_UPDATE',
+        `User updated profile details`,
+        req
+      );
+
       res.json({
         success: true,
         data: {
           _id: updatedUser._id,
           name: updatedUser.name,
           email: updatedUser.email,
+          role: updatedUser.role,
           college: updatedUser.college,
           course: updatedUser.course,
           year: updatedUser.year,
