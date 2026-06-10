@@ -7,6 +7,8 @@ export const LandingPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'pg' | 'roommate'>('pg');
   const [searchLocation, setSearchLocation] = useState('');
   const [budget, setBudget] = useState('5000');
+  const [sharing, setSharing] = useState('Double');
+  const [gender, setGender] = useState('Any');
 
   const features = [
     {
@@ -14,24 +16,28 @@ export const LandingPage: React.FC = () => {
       description: 'Connect securely. All users verify their college registration to keep the environment safe and reliable.',
       icon: ShieldCheck,
       color: 'text-emerald-500 bg-emerald-50 border-emerald-100',
+      link: '/register',
     },
     {
       title: 'Smart PG Listings',
       description: 'Filter search by single/double sharing, AC, food inclusion, rules, and proximity to your campus.',
       icon: Compass,
       color: 'text-primary-500 bg-primary-50 border-primary-100',
+      link: '/listings',
     },
     {
       title: 'Roommate Compatibility',
       description: 'Match with peers based on habits: sleep schedule, food choices, clean habits, and field of study.',
       icon: HeartHandshake,
       color: 'text-indigo-500 bg-indigo-50 border-indigo-100',
+      link: '/roommates',
     },
     {
       title: 'Student Marketplace',
       description: 'Buy or sell books, electronics, study materials, or furniture locally from graduating students.',
       icon: BookOpen,
       color: 'text-amber-500 bg-amber-50 border-amber-100',
+      link: '/marketplace',
     },
   ];
 
@@ -160,7 +166,13 @@ export const LandingPage: React.FC = () => {
                       {['Single', 'Double', 'Triple'].map((opt) => (
                         <button
                           key={opt}
-                          className="py-2.5 border border-slate-200 hover:border-primary-400 hover:bg-primary-50/20 text-xs font-bold rounded-xl text-slate-700 transition"
+                          type="button"
+                          onClick={() => setSharing(opt)}
+                          className={`py-2.5 border text-xs font-bold rounded-xl transition ${
+                            sharing === opt
+                              ? 'bg-primary-600 border-primary-600 text-white shadow font-extrabold'
+                              : 'border-slate-200 hover:border-primary-400 hover:bg-primary-50/20 text-slate-700'
+                          }`}
                         >
                           {opt}
                         </button>
@@ -176,7 +188,13 @@ export const LandingPage: React.FC = () => {
                       {['Male', 'Female', 'Any'].map((opt) => (
                         <button
                           key={opt}
-                          className="py-2.5 border border-slate-200 hover:border-primary-400 hover:bg-primary-50/20 text-xs font-bold rounded-xl text-slate-700 transition"
+                          type="button"
+                          onClick={() => setGender(opt)}
+                          className={`py-2.5 border text-xs font-bold rounded-xl transition ${
+                            gender === opt
+                              ? 'bg-primary-600 border-primary-600 text-white shadow font-extrabold'
+                              : 'border-slate-200 hover:border-primary-400 hover:bg-primary-50/20 text-slate-700'
+                          }`}
                         >
                           {opt}
                         </button>
@@ -188,9 +206,9 @@ export const LandingPage: React.FC = () => {
                 <button
                   onClick={() => {
                     if (activeTab === 'pg') {
-                      navigate(`/listings?search=${encodeURIComponent(searchLocation)}&budget=${budget}`);
+                      navigate(`/listings?search=${encodeURIComponent(searchLocation)}&budget=${budget}&sharing=${sharing}`);
                     } else {
-                      navigate(`/roommates?search=${encodeURIComponent(searchLocation)}&budget=${budget}`);
+                      navigate(`/roommates?search=${encodeURIComponent(searchLocation)}&budget=${budget}&gender=${gender}`);
                     }
                   }}
                   className="w-full py-4 bg-primary-600 hover:bg-primary-700 text-white rounded-2xl font-bold flex items-center justify-center space-x-2 shadow-lg shadow-primary-200 hover:shadow-xl hover:shadow-primary-300 transition-all cursor-pointer mt-4"
@@ -243,7 +261,10 @@ export const LandingPage: React.FC = () => {
                     <h3 className="text-lg font-bold text-slate-900 mb-2">{feature.title}</h3>
                     <p className="text-slate-500 text-sm font-medium leading-relaxed">{feature.description}</p>
                   </div>
-                  <div className="pt-4 mt-4 border-t border-slate-50 flex items-center text-xs font-bold text-primary-600 hover:text-primary-700 cursor-pointer">
+                  <div 
+                    onClick={() => navigate(feature.link)}
+                    className="pt-4 mt-4 border-t border-slate-50 flex items-center text-xs font-bold text-primary-600 hover:text-primary-700 cursor-pointer"
+                  >
                     <span>Learn More</span>
                     <ArrowRight className="h-3.5 w-3.5 ml-1 transition-transform group-hover:translate-x-1" />
                   </div>

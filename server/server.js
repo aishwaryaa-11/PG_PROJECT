@@ -14,6 +14,7 @@ import pgRoutes from './routes/pg.js';
 import roommateRoutes from './routes/roommates.js';
 import chatRoutes from './routes/chat.js';
 import postRoutes from './routes/posts.js';
+import itemRoutes from './routes/items.js';
 import Message from './models/Message.js';
 
 // Setup environment configuration
@@ -61,6 +62,7 @@ app.use('/api/pgs', pgRoutes);
 app.use('/api/roommates', roommateRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/posts', postRoutes);
+app.use('/api/items', itemRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

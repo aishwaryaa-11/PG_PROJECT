@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { User, School, GraduationCap, Calendar, Mail, Edit3, Save, Loader2, Sparkles, LogOut, Check, AlertCircle } from 'lucide-react';
 
 export const ProfilePage: React.FC = () => {
   const { user, updateProfile, logout } = useAuth();
+  const navigate = useNavigate();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -294,14 +296,24 @@ export const ProfilePage: React.FC = () => {
                       <div className="text-sm font-bold text-slate-800 mb-1">Roommate Compatibility Quiz</div>
                       <div className="text-xs text-slate-500">Answer roommate matching questions about sleep, guests, and cleanliness.</div>
                     </div>
-                    <button className="text-left text-xs font-bold text-primary-600 hover:text-primary-700 mt-4">Take Quiz →</button>
+                    <button 
+                      onClick={() => navigate('/roommates')}
+                      className="text-left text-xs font-bold text-primary-600 hover:text-primary-700 mt-4"
+                    >
+                      Take Quiz →
+                    </button>
                   </div>
                   <div className="p-4 border border-dashed border-slate-200 hover:border-primary-400 rounded-2xl transition cursor-pointer flex flex-col justify-between">
                     <div>
                       <div className="text-sm font-bold text-slate-800 mb-1">PG Bookings & Leads</div>
                       <div className="text-xs text-slate-500">Track properties you have shown interest in, or landlords who have contacted you.</div>
                     </div>
-                    <button className="text-left text-xs font-bold text-primary-600 hover:text-primary-700 mt-4">View Bookings →</button>
+                    <button 
+                      onClick={() => navigate('/dashboard')}
+                      className="text-left text-xs font-bold text-primary-600 hover:text-primary-700 mt-4"
+                    >
+                      View Bookings →
+                    </button>
                   </div>
                 </div>
               </div>

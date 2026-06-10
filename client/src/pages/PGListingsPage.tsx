@@ -82,6 +82,8 @@ export const PGListingsPage: React.FC = () => {
   // Owner Contact Message State
   const [contactMessage, setContactMessage] = useState('');
   const [messageSent, setMessageSent] = useState(false);
+  const [sendingEnquiry, setSendingEnquiry] = useState(false);
+  const [enquiryError, setEnquiryError] = useState<string | null>(null);
 
   // Active detail modal main picture index
   const [activeDetailPhotoIndex, setActiveDetailPhotoIndex] = useState(0);
@@ -182,14 +184,37 @@ export const PGListingsPage: React.FC = () => {
   };
 
   // Handle owner message submit
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!contactMessage.trim()) return;
-    setMessageSent(true);
-    setTimeout(() => {
-      setMessageSent(false);
-      setContactMessage('');
-    }, 3000);
+    if (!contactMessage.trim() || !selectedPG || !token) return;
+    
+    setSendingEnquiry(true);
+    setEnquiryError(null);
+    try {
+      const res = await fetch(`${API_URL}/pgs/${selectedPG._id}/enquire`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ message: contactMessage })
+      });
+      const resData = await res.json();
+      if (resData.success) {
+        setMessageSent(true);
+        setContactMessage('');
+        setTimeout(() => {
+          setMessageSent(false);
+        }, 5000);
+      } else {
+        setEnquiryError(resData.message || 'Failed to send enquiry.');
+      }
+    } catch (err) {
+      console.error(err);
+      setEnquiryError('Network error. Please verify database connection.');
+    } finally {
+      setSendingEnquiry(false);
+    }
   };
 
   // Handle Report PG
@@ -978,12 +1003,19 @@ export const PGListingsPage: React.FC = () => {
                           ? `Hi ${selectedPG.owner.name}, I am interested in visiting this PG. Please let me know when we can schedule...`
                           : "Please log in to contact this owner directly."
                       }
-                      disabled={!user}
+                      disabled={!user || sendingEnquiry}
                       value={contactMessage}
                       onChange={(e) => setContactMessage(e.target.value)}
                       rows={3}
                       className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     />
+
+                    {enquiryError && (
+                      <div className="p-3 bg-rose-50 border border-rose-100 text-rose-700 text-xs font-semibold rounded-xl flex items-center space-x-2">
+                        <AlertCircle className="h-4 w-4 text-rose-500 shrink-0" />
+                        <span>{enquiryError}</span>
+                      </div>
+                    )}
 
                     {messageSent ? (
                       <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold py-2.5 px-3 rounded-xl flex items-center justify-center space-x-1.5">
@@ -993,11 +1025,17 @@ export const PGListingsPage: React.FC = () => {
                     ) : (
                       <button
                         type="submit"
-                        disabled={!user || !contactMessage.trim()}
+                        disabled={!user || !contactMessage.trim() || sendingEnquiry}
                         className="w-full py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
                       >
-                        <MessageSquare className="h-3.5 w-3.5" />
-                        <span>Send Booking Enquiry</span>
+                        {sendingEnquiry ? (
+                          <span>Sending...</span>
+                        ) : (
+                          <>
+                            <MessageSquare className="h-3.5 w-3.5" />
+                            <span>Send Booking Enquiry</span>
+                          </>
+                        )}
                       </button>
                     )}
                   </form>
