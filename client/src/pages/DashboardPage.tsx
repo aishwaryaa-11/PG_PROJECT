@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { API_URL } from '../config';
+import { supabase } from '../lib/supabase';
 import {
   MapPin, Users, MessageSquare, Star, Heart,
   ArrowRight, TrendingUp, Bookmark, Plus, Tag, Search,
@@ -16,18 +16,20 @@ export const DashboardPage: React.FC = () => {
 
   useEffect(() => {
     const fetchSavedPGs = async () => {
-      if (user && token) {
+      if (user) {
         setLoadingSaved(true);
         try {
-          const res = await fetch(`${API_URL}/pgs/saved`, {
-            method: 'GET',
-            headers: {
-              'Authorization': `Bearer ${token}`,
-            },
-          });
-          const resData = await res.json();
-          if (resData.success) {
-            setMySavedPGs(resData.data);
+          const { data, error } = await supabase
+            .from('saved_pgs')
+            .select('pg_id, pg:pgs(*)')
+            .eq('user_id', user.id);
+            
+          if (!error && data) {
+            setMySavedPGs(data.map(d => ({
+              ...d.pg,
+              _id: (d.pg as any).id,
+              isVerified: (d.pg as any).is_verified
+            })) as any);
           }
         } catch (error) {
           console.error('Failed to fetch saved PGs details:', error);

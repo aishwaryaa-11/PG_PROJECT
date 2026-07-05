@@ -3,19 +3,14 @@ node_modules/
 client/node_modules/
 server/node_modules/
 
-# Local databases
-mongodb_data/
-
 # Local env files
 .env
-server/.env
 client/.env
 *.env.local
 
 # Production / Build folders
 dist/
 client/dist/
-server/dist/
 build/
 bin/
 

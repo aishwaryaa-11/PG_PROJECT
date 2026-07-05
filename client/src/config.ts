@@ -1,2 +1,3 @@
-export const SOCKET_URL = (import.meta.env.VITE_API_URL as string) || 'http://localhost:5000';
-export const API_URL = `${SOCKET_URL}/api`;
+export const API_URL = '';
+export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
+export const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';

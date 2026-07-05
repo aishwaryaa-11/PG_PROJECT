@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { API_URL } from '../config';
+import { supabase } from '../lib/supabase';
 
 // Define Student Interface
 export interface Student {
@@ -36,25 +36,25 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Helper to map Mongoose user schema to frontend Student interface
-const mapBackendUserToStudent = (data: any): Student => {
+// Helper to map Supabase profile to frontend Student interface
+const mapProfileToStudent = (data: any): Student => {
   return {
-    id: data._id || data.id,
+    id: data.id,
     name: data.name,
     email: data.email,
     role: data.role || 'student',
     college: data.college,
     course: data.course,
     year: data.year,
-    avatarUrl: data.avatarUrl,
-    hasRoommateProfile: data.hasRoommateProfile || false,
+    avatarUrl: data.avatar_url,
+    hasRoommateProfile: data.has_roommate_profile || false,
     budget: data.budget,
-    foodPreference: data.foodPreference,
+    foodPreference: data.food_preference,
     smoking: data.smoking,
     drinking: data.drinking,
-    sleepTime: data.sleepTime,
-    wakeTime: data.wakeTime,
-    studyHabits: data.studyHabits,
+    sleepTime: data.sleep_time,
+    wakeTime: data.wake_time,
+    studyHabits: data.study_habits,
     cleanliness: data.cleanliness,
     bio: data.bio,
   };
@@ -65,142 +65,192 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // Initialize and check for existing token in localStorage
+  // Initialize and listen to auth state changes
   useEffect(() => {
-    const checkAuth = async () => {
-      const storedToken = localStorage.getItem('staymate_token');
-      if (storedToken) {
-        try {
-          const res = await fetch(`${API_URL}/auth/me`, {
-            method: 'GET',
-            headers: {
-              'Authorization': `Bearer ${storedToken}`,
-            },
-          });
-
-          const resData = await res.json();
-          if (resData.success) {
-            const student = mapBackendUserToStudent(resData.data);
-            setUser(student);
-            setToken(storedToken);
-          } else {
-            // Token invalid or expired
-            localStorage.removeItem('staymate_token');
-          }
-        } catch (error) {
-          console.error('Session restore failed:', error);
-          // On network errors, we retain token to avoid aggressive logouts
-        }
+    const fetchSession = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      
+      if (session) {
+        setToken(session.access_token);
+        await loadUserProfile(session.user.id);
+      } else {
+        setLoading(false);
       }
-      setLoading(false);
     };
 
-    checkAuth();
+    fetchSession();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (session) {
+        setToken(session.access_token);
+        await loadUserProfile(session.user.id);
+      } else {
+        setUser(null);
+        setToken(null);
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
+
+  const loadUserProfile = async (userId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .single();
+        
+      if (error) {
+        console.error('Error fetching profile:', error);
+      } else if (data) {
+        setUser(mapProfileToStudent(data));
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const uploadAvatar = async (userId: string, file: File): Promise<string | null> => {
+    const fileExt = file.name.split('.').pop();
+    const fileName = `${userId}-${Math.random()}.${fileExt}`;
+    const filePath = `avatars/${userId}/${fileName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('avatars')
+      .upload(filePath, file);
+
+    if (uploadError) {
+      console.error('Error uploading avatar:', uploadError);
+      return null;
+    }
+
+    const { data } = supabase.storage.from('avatars').getPublicUrl(filePath);
+    return data.publicUrl;
+  };
 
   const login = async (email: string, password: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/auth/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email, password }),
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
       });
 
-      const resData = await res.json();
-      if (!resData.success) {
-        throw new Error(resData.message || 'Login failed');
+      if (error) {
+        throw new Error(error.message || 'Login failed');
       }
-
-      const userToken = resData.data.token;
-      const student = mapBackendUserToStudent(resData.data);
-
-      localStorage.setItem('staymate_token', userToken);
-      setUser(student);
-      setToken(userToken);
+      // state updates handled by onAuthStateChange
     } finally {
-      setLoading(false);
+      // setLoading(false) is handled in loadUserProfile
     }
   };
 
   const register = async (userData: Omit<Student, 'id' | 'avatarUrl'> & { password: string; avatarFile?: File; adminPasscode?: string }) => {
     setLoading(true);
     try {
-      const formData = new FormData();
-      formData.append('name', userData.name);
-      formData.append('email', userData.email);
-      formData.append('password', userData.password);
-      formData.append('role', userData.role || 'student');
-      if (userData.college) formData.append('college', userData.college);
-      if (userData.course) formData.append('course', userData.course);
-      if (userData.year) formData.append('year', userData.year);
-      if (userData.adminPasscode) formData.append('adminPasscode', userData.adminPasscode);
-      if (userData.avatarFile) {
-        formData.append('avatar', userData.avatarFile);
-      }
-
-      const res = await fetch(`${API_URL}/auth/register`, {
-        method: 'POST',
-        body: formData,
+      const { data: authData, error: authError } = await supabase.auth.signUp({
+        email: userData.email,
+        password: userData.password,
+        options: {
+          data: {
+            name: userData.name,
+            role: userData.role || 'student',
+          }
+        }
       });
 
-      const resData = await res.json();
-      if (!resData.success) {
-        throw new Error(resData.message || 'Registration failed');
+      if (authError) throw new Error(authError.message || 'Registration failed');
+      
+      const userId = authData.user?.id;
+      if (!userId) throw new Error('User creation failed');
+
+      // 2. Upload Avatar if present
+      let avatarUrl = '';
+      if (userData.avatarFile) {
+        avatarUrl = await uploadAvatar(userId, userData.avatarFile) || '';
       }
 
-      const userToken = resData.data.token;
-      const student = mapBackendUserToStudent(resData.data);
+      // 3. Update profile with additional info
+      const profileUpdates: any = {
+        college: userData.college,
+        course: userData.course,
+        year: userData.year,
+        avatar_url: avatarUrl
+      };
 
-      localStorage.setItem('staymate_token', userToken);
-      setUser(student);
-      setToken(userToken);
-    } finally {
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update(profileUpdates)
+        .eq('id', userId);
+
+      if (profileError) {
+        console.error('Error updating profile with extra details:', profileError);
+      }
+      
+      // Note: Admin passcode logic should ideally be an edge function or secure validation
+      // state updates handled by onAuthStateChange
+    } catch (err: any) {
       setLoading(false);
+      throw err;
     }
   };
 
-  const logout = () => {
-    localStorage.removeItem('staymate_token');
+  const logout = async () => {
+    await supabase.auth.signOut();
     setUser(null);
     setToken(null);
   };
 
   const updateProfile = async (updatedData: Partial<Student> & { avatarFile?: File }) => {
-    if (!user || !token) throw new Error('Not authenticated');
+    if (!user) throw new Error('Not authenticated');
 
     setLoading(true);
     try {
-      const formData = new FormData();
-      if (updatedData.name) formData.append('name', updatedData.name);
-      if (updatedData.college) formData.append('college', updatedData.college);
-      if (updatedData.course) formData.append('course', updatedData.course);
-      if (updatedData.year) formData.append('year', updatedData.year);
+      let avatarUrl = user.avatarUrl;
       if (updatedData.avatarFile) {
-        formData.append('avatar', updatedData.avatarFile);
+        const newAvatarUrl = await uploadAvatar(user.id, updatedData.avatarFile);
+        if (newAvatarUrl) avatarUrl = newAvatarUrl;
       }
 
-      const res = await fetch(`${API_URL}/auth/profile`, {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      const resData = await res.json();
-      if (!resData.success) {
-        throw new Error(resData.message || 'Profile update failed');
+      const updates: any = {};
+      if (updatedData.name !== undefined) updates.name = updatedData.name;
+      if (updatedData.college !== undefined) updates.college = updatedData.college;
+      if (updatedData.course !== undefined) updates.course = updatedData.course;
+      if (updatedData.year !== undefined) updates.year = updatedData.year;
+      if (avatarUrl !== user.avatarUrl) updates.avatar_url = avatarUrl;
+      
+      // Map Roommate profile fields if they are updated here
+      if (updatedData.budget !== undefined) updates.budget = updatedData.budget;
+      if (updatedData.foodPreference !== undefined) updates.food_preference = updatedData.foodPreference;
+      if (updatedData.smoking !== undefined) updates.smoking = updatedData.smoking;
+      if (updatedData.drinking !== undefined) updates.drinking = updatedData.drinking;
+      if (updatedData.sleepTime !== undefined) updates.sleep_time = updatedData.sleepTime;
+      if (updatedData.wakeTime !== undefined) updates.wake_time = updatedData.wakeTime;
+      if (updatedData.studyHabits !== undefined) updates.study_habits = updatedData.studyHabits;
+      if (updatedData.cleanliness !== undefined) updates.cleanliness = updatedData.cleanliness;
+      if (updatedData.bio !== undefined) updates.bio = updatedData.bio;
+      
+      // If we are passing any of the roommate fields, mark has_roommate_profile = true
+      if (updatedData.budget !== undefined || updatedData.foodPreference !== undefined) {
+         updates.has_roommate_profile = true;
       }
 
-      const userToken = resData.data.token;
-      const student = mapBackendUserToStudent(resData.data);
+      const { data, error } = await supabase
+        .from('profiles')
+        .update(updates)
+        .eq('id', user.id)
+        .select()
+        .single();
 
-      localStorage.setItem('staymate_token', userToken);
-      setUser(student);
-      setToken(userToken);
+      if (error) {
+        throw new Error(error.message || 'Profile update failed');
+      }
+
+      setUser(mapProfileToStudent(data));
     } finally {
       setLoading(false);
     }

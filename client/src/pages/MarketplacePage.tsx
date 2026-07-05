@@ -1,28 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import { API_URL } from '../config';
+import { supabase } from '../lib/supabase';
 import { 
   ShoppingBag, Tag, X, Upload, Plus, Trash2, 
   AlertCircle, Check, Loader2, Search, Sparkles 
 } from 'lucide-react';
 
-interface Seller {
-  _id: string;
-  name: string;
-  email: string;
-  avatarUrl?: string;
-}
+
+import { useAuth } from '../context/AuthContext';
 
 interface Item {
-  _id: string;
+  _id?: string;
+  id?: string;
   title: string;
   description: string;
   price: number;
   category: 'Sports / Travel' | 'Furniture' | 'Books & Notes' | 'Electronics' | 'Other';
   condition: 'New' | 'Like New' | 'Excellent' | 'Good' | 'Fair';
   image?: string;
-  seller: Seller;
+  seller: any;
   createdAt: string;
 }
 
@@ -72,20 +68,36 @@ export const MarketplacePage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const queryParams = new URLSearchParams();
-      if (activeCategory !== 'All') queryParams.append('category', activeCategory);
-      if (searchTerm) queryParams.append('search', searchTerm);
-
-      const res = await fetch(`${API_URL}/items?${queryParams.toString()}`);
-      const resData = await res.json();
-      if (resData.success) {
-        setItems(resData.data);
-      } else {
-        setError(resData.message || 'Failed to fetch items.');
+      let query = supabase.from('items').select('*, seller:profiles!seller_id(id, name, email, avatar_url)').order('created_at', { ascending: false });
+      
+      if (activeCategory !== 'All') {
+        query = query.eq('category', activeCategory);
       }
-    } catch (err) {
+      
+      if (searchTerm) {
+        query = query.or(`title.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%`);
+      }
+
+      const { data, error } = await query;
+      if (error) throw error;
+      
+      const mappedData = (data || []).map(item => ({
+        ...item,
+        _id: item.id,
+        createdAt: item.created_at,
+        seller: {
+           _id: item.seller?.id,
+           id: item.seller?.id,
+           name: item.seller?.name,
+           email: item.seller?.email,
+           avatarUrl: item.seller?.avatar_url
+        }
+      }));
+      
+      setItems(mappedData as any);
+    } catch (err: any) {
       console.error(err);
-      setError('Could not connect to the server. Please verify the backend is running.');
+      setError(err.message || 'Could not connect to the server.');
     } finally {
       setLoading(false);
     }
@@ -137,27 +149,52 @@ export const MarketplacePage: React.FC = () => {
     }
 
     try {
-      const form = new FormData();
-      form.append('title', title);
-      form.append('description', description);
-      form.append('price', price);
-      form.append('category', category);
-      form.append('condition', condition);
+      let imageUrl = '';
       if (selectedPhoto) {
-        form.append('image', selectedPhoto);
+        const fileExt = selectedPhoto.name.split('.').pop();
+        const fileName = `${user?.id}-${Math.random()}.${fileExt}`;
+        const filePath = `items/${user?.id}/${fileName}`;
+        
+        const { error: uploadError } = await supabase.storage
+          .from('item-images')
+          .upload(filePath, selectedPhoto);
+          
+        if (!uploadError) {
+           const { data } = supabase.storage.from('item-images').getPublicUrl(filePath);
+           imageUrl = data.publicUrl;
+        }
       }
 
-      const res = await fetch(`${API_URL}/items`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        },
-        body: form
-      });
+      const payload = {
+        title,
+        description,
+        price: Number(price),
+        category,
+        condition,
+        seller_id: user?.id,
+        image: imageUrl
+      };
 
-      const data = await res.json();
-      if (data.success) {
-        setItems([data.data, ...items]);
+      const { data, error } = await supabase
+        .from('items')
+        .insert(payload)
+        .select('*, seller:profiles!seller_id(id, name, email, avatar_url)')
+        .single();
+
+      if (!error && data) {
+        const mappedItem = {
+           ...data,
+           _id: data.id,
+           createdAt: data.created_at,
+           seller: {
+              _id: data.seller?.id,
+              id: data.seller?.id,
+              name: data.seller?.name,
+              email: data.seller?.email,
+              avatarUrl: data.seller?.avatar_url
+           }
+        };
+        setItems([mappedItem as any, ...items]);
         setShowCreateModal(false);
         setFormData({
           title: '',
@@ -169,11 +206,11 @@ export const MarketplacePage: React.FC = () => {
         clearPhoto();
         showToast('Marketplace item listed successfully!');
       } else {
-        setModalError(data.message || 'Failed to list item.');
+        setModalError(error?.message || 'Failed to list item.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setModalError('Server connection error. Please try again.');
+      setModalError(err.message || 'Server connection error.');
     } finally {
       setSubmitting(false);
     }
@@ -188,18 +225,16 @@ export const MarketplacePage: React.FC = () => {
     if (!confirmDelete) return;
 
     try {
-      const res = await fetch(`${API_URL}/items/${itemId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      const data = await res.json();
-      if (data.success) {
-        setItems(items.filter(item => item._id !== itemId));
+      const { error } = await supabase
+        .from('items')
+        .delete()
+        .eq('id', itemId);
+        
+      if (!error) {
+        setItems(items.filter(item => (item._id || item.id) !== itemId));
         showToast('Listed item deleted.');
       } else {
-        showToast(data.message || 'Failed to delete listing', 'error');
+        showToast(error.message || 'Failed to delete listing', 'error');
       }
     } catch (err) {
       console.error(err);
@@ -216,7 +251,7 @@ export const MarketplacePage: React.FC = () => {
       return;
     }
 
-    if (sellerId === user.id || sellerId === user.id?.toString()) {
+    if (sellerId === user?.id || sellerId === user?.id?.toString()) {
       showToast('This is your own listing.', 'error');
       return;
     }
@@ -336,10 +371,10 @@ export const MarketplacePage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
           {items.map((item) => {
-            const isMyListing = user && (item.seller?._id === user.id || item.seller?._id === user.id?.toString());
+            const isMyListing = user && (item.seller?._id === user?.id || item.seller?._id === user?.id?.toString());
             return (
               <div 
-                key={item._id} 
+                key={item._id || item.id} 
                 className="bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-md hover:shadow-lg transition flex flex-col justify-between group relative"
               >
                 <div>
@@ -356,7 +391,7 @@ export const MarketplacePage: React.FC = () => {
 
                     {isMyListing && (
                       <button
-                        onClick={(e) => handleDeleteItem(e, item._id)}
+                        onClick={(e) => handleDeleteItem(e, item._id || item.id || '')}
                         className="absolute top-3 right-3 p-2 bg-white/95 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-full transition shadow-md cursor-pointer"
                         title="Delete Listing"
                       >

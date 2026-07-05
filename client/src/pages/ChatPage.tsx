@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { io, Socket } from 'socket.io-client';
 import { useAuth } from '../context/AuthContext';
-import { API_URL, SOCKET_URL } from '../config';
+import { supabase } from '../lib/supabase';
 import { 
   Send, Users, MessageSquare, Loader2, Circle, 
-  ChevronLeft, AlertCircle, Sparkles 
+  ChevronLeft, Sparkles 
 } from 'lucide-react';
 
 interface PeerUser {
@@ -36,9 +35,6 @@ export const ChatPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Socket instance reference
-  const socketRef = useRef<Socket | null>(null);
-
   // States
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedPeer, setSelectedPeer] = useState<PeerUser | null>(null);
@@ -48,16 +44,18 @@ export const ChatPage: React.FC = () => {
   const [isPeerTyping, setIsPeerTyping] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [loadingConvs, setLoadingConvs] = useState(true);
-  const [connError, setConnError] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const typingTimeoutRef = useRef<any>(null);
+  
+  // Realtime channel references
+  const presenceChannelRef = useRef<any>(null);
+  const typingChannelRef = useRef<any>(null);
 
-  // Read query parameters (e.g. ?userId=...) to start a new chat directly
+  // Read query parameters to start a new chat directly
   const queryParams = new URLSearchParams(location.search);
   const targetUserId = queryParams.get('userId');
 
-  // Auto-scroll messages viewport
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -65,51 +63,91 @@ export const ChatPage: React.FC = () => {
   useEffect(() => {
     scrollToBottom();
   }, [messages, isPeerTyping]);
+  
+  // Helper to generate conversation ID
+  const getConversationId = (id1: string, id2: string) => {
+    return [id1, id2].sort().join('_');
+  };
 
   // Fetch initial conversations list
   const fetchConversations = async () => {
+    if (!user) return;
     try {
-      const res = await fetch(`${API_URL}/chat/conversations`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
+      // Fetch latest messages for user
+      const { data: messagesData, error: msgsError } = await supabase
+        .from('messages')
+        .select(`
+          id, message, created_at, read, sender_id, receiver_id, conversation_id,
+          sender:profiles!sender_id(id, name, email, avatar_url, role),
+          receiver:profiles!receiver_id(id, name, email, avatar_url, role)
+        `)
+        .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
+        .order('created_at', { ascending: false });
+
+      if (msgsError) throw msgsError;
+
+      const convMap = new Map<string, Conversation>();
+
+      messagesData?.forEach((msg: any) => {
+        const isSender = msg.sender_id === user.id;
+        const peerId = isSender ? msg.receiver_id : msg.sender_id;
+        const peerProfile = isSender ? msg.receiver : msg.sender;
+
+        if (!convMap.has(peerId)) {
+          convMap.set(peerId, {
+            peer: {
+              _id: peerProfile.id,
+              name: peerProfile.name,
+              email: peerProfile.email,
+              avatarUrl: peerProfile.avatar_url,
+              role: peerProfile.role
+            },
+            latestMessage: {
+              _id: msg.id,
+              senderId: msg.sender_id,
+              receiverId: msg.receiver_id,
+              message: msg.message,
+              read: msg.read,
+              createdAt: msg.created_at
+            },
+            unreadCount: (!isSender && !msg.read) ? 1 : 0
+          });
+        } else {
+          // Increment unread count if applicable
+          if (!isSender && !msg.read) {
+            const conv = convMap.get(peerId)!;
+            conv.unreadCount += 1;
+          }
         }
       });
-      const data = await res.json();
-      if (data.success) {
-        setConversations(data.data);
 
-        // If redirected with ?userId=..., find or fetch user details and select them
-        if (targetUserId && user) {
-          const existing = data.data.find((c: Conversation) => c.peer._id === targetUserId);
-          if (existing) {
-            setSelectedPeer(existing.peer);
-            // Clear unread count locally
-            setConversations(prev => prev.map(c => 
-              c.peer._id === targetUserId ? { ...c, unreadCount: 0 } : c
-            ));
-          } else {
-            // Fetch peer details from backend directly
-            try {
-              // Instead of calling /me on the peer, query user database details. Let's make a call to find peer
-              const queryRes = await fetch(`${API_URL}/roommates?search=`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-              });
-              const queryData = await queryRes.json();
-              if (queryData.success) {
-                const peerDetails = queryData.data.find((r: any) => r._id === targetUserId);
-                if (peerDetails) {
-                  setSelectedPeer({
-                    _id: peerDetails._id,
-                    name: peerDetails.name,
-                    email: peerDetails.email,
-                    avatarUrl: peerDetails.avatarUrl,
-                    role: peerDetails.role || 'student'
-                  });
-                }
-              }
-            } catch (err) {
-              console.error('Error fetching peer details:', err);
-            }
+      let convsList = Array.from(convMap.values());
+      setConversations(convsList);
+
+      // If redirected with ?userId=..., find or fetch user details and select them
+      if (targetUserId) {
+        const existing = convsList.find((c: Conversation) => c.peer._id === targetUserId);
+        if (existing) {
+          setSelectedPeer(existing.peer);
+          setConversations(prev => prev.map(c => 
+            c.peer._id === targetUserId ? { ...c, unreadCount: 0 } : c
+          ));
+        } else {
+          // Fetch peer details
+          const { data: peerData, error: peerError } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', targetUserId)
+            .single();
+            
+          if (!peerError && peerData) {
+            setSelectedPeer({
+              _id: peerData.id,
+              name: peerData.name,
+              email: peerData.email,
+              avatarUrl: peerData.avatar_url,
+              role: peerData.role || 'student'
+            });
           }
         }
       }
@@ -126,120 +164,119 @@ export const ChatPage: React.FC = () => {
     }
   }, [token, user, targetUserId]);
 
-  // Socket.io Connection & Events Setup
+  // Supabase Realtime Setup for Messages, Presence, and Typing
   useEffect(() => {
     if (!token || !user) return;
 
-    // Establish websocket connection
-    const socket = io(SOCKET_URL, {
-      transports: ['websocket', 'polling']
-    });
-    socketRef.current = socket;
-
-    socket.on('connect', () => {
-      setConnError(null);
-      // Register online
-      socket.emit('registerUser', user.id);
-      // Query online users
-      socket.emit('getOnlineUsers');
-    });
-
-    socket.on('connect_error', () => {
-      setConnError('Socket real-time connection offline. Using database polling backup.');
-    });
-
-    // Listen to online users list
-    socket.on('onlineUsersList', (usersList: string[]) => {
-      setOnlineUsers(usersList);
-    });
-
-    // Listen for peer online/offline changes
-    socket.on('userStatusUpdate', (data: { userId: string; status: 'online' | 'offline' }) => {
-      setOnlineUsers(prev => {
-        if (data.status === 'online') {
-          return prev.includes(data.userId) ? prev : [...prev, data.userId];
-        } else {
-          return prev.filter(id => id !== data.userId);
-        }
-      });
-    });
-
-    // Listen to incoming messages
-    socket.on('receiveMessage', (msg: Message) => {
-      // If message is from current selected peer, append it
-      if (selectedPeer && msg.senderId === selectedPeer._id) {
-        setMessages(prev => [...prev, msg]);
-      } else {
-        // Increment unread count in conversations
-        setConversations(prev => {
-          const exists = prev.find(c => c.peer._id === msg.senderId);
-          if (exists) {
-            return prev.map(c => 
-              c.peer._id === msg.senderId 
-                ? { ...c, latestMessage: msg, unreadCount: c.unreadCount + 1 } 
-                : c
-            );
+    // 1. Listen for new messages via Postgres Changes
+    const messageSubscription = supabase
+      .channel('public:messages')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages', filter: `receiver_id=eq.${user.id}` },
+        (payload) => {
+          const newMsg = payload.new as any;
+          const msgObj: Message = {
+            _id: newMsg.id,
+            senderId: newMsg.sender_id,
+            receiverId: newMsg.receiver_id,
+            message: newMsg.message,
+            read: newMsg.read,
+            createdAt: newMsg.created_at
+          };
+          
+          if (selectedPeer && msgObj.senderId === selectedPeer._id) {
+            setMessages(prev => [...prev, msgObj]);
+            // Mark as read optionally
+            supabase.from('messages').update({ read: true }).eq('id', msgObj._id).then();
           } else {
-            // Trigger refresh to load new conversation
-            fetchConversations();
-            return prev;
+             fetchConversations();
           }
-        });
+        }
+      )
+      .subscribe();
+
+    // 2. Presence tracking
+    const presenceChannel = supabase.channel('online-users', {
+      config: { presence: { key: user.id } }
+    });
+    
+    presenceChannelRef.current = presenceChannel;
+
+    presenceChannel.on('presence', { event: 'sync' }, () => {
+      const state = presenceChannel.presenceState();
+      const onlineIds = Object.keys(state);
+      setOnlineUsers(onlineIds);
+    });
+
+    presenceChannel.subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') {
+        await presenceChannel.track({ online_at: new Date().toISOString() });
       }
     });
 
-    // Message sent confirmation
-    socket.on('messageSent', (msg: Message) => {
-      setMessages(prev => [...prev, msg]);
-      // Update conversations list preview
-      setConversations(prev => {
-        return prev.map(c => 
-          c.peer._id === msg.receiverId 
-            ? { ...c, latestMessage: msg } 
-            : c
-        );
-      });
-    });
+    // 3. Typing indicators via Broadcast
+    const typingChannel = supabase.channel('typing-indicators');
+    typingChannelRef.current = typingChannel;
 
-    // Listen for typing indicator
-    socket.on('userTyping', (data: { senderId: string }) => {
-      if (selectedPeer && data.senderId === selectedPeer._id) {
+    typingChannel.on('broadcast', { event: 'typing' }, (payload) => {
+      if (selectedPeer && payload.senderId === selectedPeer._id && payload.receiverId === user.id) {
         setIsPeerTyping(true);
       }
     });
 
-    socket.on('userStopTyping', (data: { senderId: string }) => {
-      if (selectedPeer && data.senderId === selectedPeer._id) {
+    typingChannel.on('broadcast', { event: 'stopTyping' }, (payload) => {
+      if (selectedPeer && payload.senderId === selectedPeer._id && payload.receiverId === user.id) {
         setIsPeerTyping(false);
       }
     });
 
+    typingChannel.subscribe();
+
     return () => {
-      socket.disconnect();
+      messageSubscription.unsubscribe();
+      presenceChannel.unsubscribe();
+      typingChannel.unsubscribe();
     };
   }, [token, user, selectedPeer]);
 
   // Load chat history when selectedPeer changes
   useEffect(() => {
-    if (!selectedPeer || !token) return;
+    if (!selectedPeer || !user) return;
 
     const loadHistory = async () => {
       setLoadingHistory(true);
       setIsPeerTyping(false);
       try {
-        const res = await fetch(`${API_URL}/chat/history/${selectedPeer._id}`, {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        });
-        const data = await res.json();
-        if (data.success) {
-          setMessages(data.data);
-          // Set unread count for this peer to 0
+        const convId = getConversationId(user.id, selectedPeer._id);
+        const { data, error } = await supabase
+          .from('messages')
+          .select('*')
+          .eq('conversation_id', convId)
+          .order('created_at', { ascending: true });
+
+        if (error) throw error;
+        
+        const history: Message[] = data.map(msg => ({
+          _id: msg.id,
+          senderId: msg.sender_id,
+          receiverId: msg.receiver_id,
+          message: msg.message,
+          read: msg.read,
+          createdAt: msg.created_at
+        }));
+        
+        setMessages(history);
+
+        // Mark unread messages as read
+        const unreadIds = data.filter(m => m.receiver_id === user.id && !m.read).map(m => m.id);
+        if (unreadIds.length > 0) {
+          await supabase.from('messages').update({ read: true }).in('id', unreadIds);
           setConversations(prev => prev.map(c => 
             c.peer._id === selectedPeer._id ? { ...c, unreadCount: 0 } : c
           ));
         }
+
       } catch (err) {
         console.error('Error fetching chat history:', err);
       } finally {
@@ -248,44 +285,88 @@ export const ChatPage: React.FC = () => {
     };
 
     loadHistory();
-  }, [selectedPeer, token]);
+  }, [selectedPeer, user]);
 
   // Typing event handler
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setMessageInput(e.target.value);
     
-    if (!socketRef.current || !selectedPeer || !user) return;
+    if (!typingChannelRef.current || !selectedPeer || !user) return;
 
-    // Emit typing status
-    socketRef.current.emit('typing', { senderId: user.id, receiverId: selectedPeer._id });
+    // Emit typing status via broadcast
+    typingChannelRef.current.send({
+      type: 'broadcast',
+      event: 'typing',
+      payload: { senderId: user.id, receiverId: selectedPeer._id }
+    });
 
-    // Clear existing timeout
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
 
-    // Set stop typing timeout after 1.5 seconds of inactivity
     typingTimeoutRef.current = setTimeout(() => {
-      if (socketRef.current && selectedPeer && user) {
-        socketRef.current.emit('stopTyping', { senderId: user.id, receiverId: selectedPeer._id });
+      if (typingChannelRef.current && selectedPeer && user) {
+        typingChannelRef.current.send({
+          type: 'broadcast',
+          event: 'stopTyping',
+          payload: { senderId: user.id, receiverId: selectedPeer._id }
+        });
       }
     }, 1500);
   };
 
   // Send Message Submit
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!messageInput.trim() || !selectedPeer || !user || !socketRef.current) return;
+    if (!messageInput.trim() || !selectedPeer || !user) return;
 
-    // Emit message to Socket server
-    socketRef.current.emit('sendMessage', {
-      senderId: user.id,
-      receiverId: selectedPeer._id,
-      message: messageInput
-    });
-
-    // Clear input and stop typing indicator
+    const msgContent = messageInput;
     setMessageInput('');
-    socketRef.current.emit('stopTyping', { senderId: user.id, receiverId: selectedPeer._id });
+    
+    // Stop typing
+    if (typingChannelRef.current) {
+      typingChannelRef.current.send({
+        type: 'broadcast',
+        event: 'stopTyping',
+        payload: { senderId: user.id, receiverId: selectedPeer._id }
+      });
+    }
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+
+    // Save to DB
+    const convId = getConversationId(user.id, selectedPeer._id);
+    const { data, error } = await supabase
+      .from('messages')
+      .insert({
+        sender_id: user.id,
+        receiver_id: selectedPeer._id,
+        message: msgContent,
+        conversation_id: convId
+      })
+      .select()
+      .single();
+
+    if (!error && data) {
+      const newMsg: Message = {
+        _id: data.id,
+        senderId: data.sender_id,
+        receiverId: data.receiver_id,
+        message: data.message,
+        read: data.read,
+        createdAt: data.created_at
+      };
+      
+      setMessages(prev => [...prev, newMsg]);
+      
+      // Update sidebar
+      setConversations(prev => {
+        const exists = prev.find(c => c.peer._id === selectedPeer._id);
+        if (exists) {
+          return prev.map(c => c.peer._id === selectedPeer._id ? { ...c, latestMessage: newMsg } : c);
+        } else {
+           fetchConversations();
+           return prev;
+        }
+      });
+    }
   };
 
   return (
@@ -302,12 +383,6 @@ export const ChatPage: React.FC = () => {
               <MessageSquare className="h-5 w-5 text-primary-500" />
               <span>Direct Messages</span>
             </h2>
-            {connError && (
-              <div className="text-[10px] text-amber-600 font-semibold mt-1 flex items-center space-x-1 animate-pulse">
-                <AlertCircle className="h-3 w-3 shrink-0" />
-                <span>Backup Mode Active</span>
-              </div>
-            )}
           </div>
 
           {/* Conversations */}

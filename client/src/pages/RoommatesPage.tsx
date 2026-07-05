@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { API_URL } from '../config';
+import { supabase } from '../lib/supabase';
 import { 
   Users, Filter, Search, BookOpen, Cigarette, 
   RefreshCw, X, MessageSquare, DollarSign, 
@@ -39,7 +39,7 @@ interface RoommateProfile {
 }
 
 export const RoommatesPage: React.FC = () => {
-  const { user, token, updateProfile } = useAuth();
+  const { user, updateProfile } = useAuth();
   
   // States
   const [roommates, setRoommates] = useState<RoommateProfile[]>([]);
@@ -96,47 +96,58 @@ export const RoommatesPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const queryParams = new URLSearchParams();
-      if (searchTerm) queryParams.append('search', searchTerm);
-      if (maxBudget) queryParams.append('maxBudget', maxBudget.toString());
-      if (foodFilter !== 'Any') queryParams.append('foodPreference', foodFilter);
-      if (cleanFilter !== 'Any') queryParams.append('cleanliness', cleanFilter);
-      if (smokeFilter !== 'Any') queryParams.append('smoking', smokeFilter);
-
-      const res = await fetch(`${API_URL}/roommates?${queryParams.toString()}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
+      if (user?.hasRoommateProfile) {
+        // If user has a profile, we want to fetch recommendations (with compatibility scores) via Edge Function
+        const { data: funcData, error } = await supabase.functions.invoke('roommate-match');
+        if (error) throw error;
+        
+        let results = funcData.data || [];
+        
+        // Client-side filtering if needed
+        if (maxBudget) {
+          results = results.filter((r: any) => r.budget <= maxBudget);
         }
-      });
-      const resData = await res.json();
-      if (resData.success) {
-        setRoommates(resData.data.map((r: any) => ({
-          id: r._id || r.id,
-          name: r.name,
-          email: r.email,
-          college: r.college || 'N/A',
-          course: r.course || 'N/A',
-          year: r.year || 'N/A',
-          avatarUrl: r.avatarUrl || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&h=150&q=80',
-          budget: r.budget,
-          foodPreference: r.foodPreference,
-          smoking: r.smoking,
-          drinking: r.drinking,
-          sleepTime: r.sleepTime,
-          wakeTime: r.wakeTime,
-          studyHabits: r.studyHabits,
-          cleanliness: r.cleanliness,
-          bio: r.bio,
-          compatibilityScore: r.compatibilityScore,
-          matchReasons: r.matchReasons,
-          matchDimensions: r.matchDimensions
-        })));
+        if (foodFilter !== 'Any') {
+          results = results.filter((r: any) => r.foodPreference === foodFilter);
+        }
+        if (cleanFilter !== 'Any') {
+          results = results.filter((r: any) => r.cleanliness === cleanFilter);
+        }
+        if (smokeFilter !== 'Any') {
+          results = results.filter((r: any) => r.smoking === smokeFilter);
+        }
+        setRoommates(results);
       } else {
-        setError(resData.message || 'Failed to fetch roommates.');
+        // Just fetch random roommates since user has no profile to match against
+        let query = supabase.from('profiles').select('*').eq('role', 'student').eq('has_roommate_profile', true);
+        if (maxBudget) query = query.lte('budget', maxBudget);
+        
+        const { data, error } = await query.limit(20);
+        if (error) throw error;
+        
+        const mappedData = data.map(r => ({
+           id: r.id,
+           name: r.name,
+           email: r.email,
+           college: r.college || 'N/A',
+           course: r.course || 'N/A',
+           year: r.year || 'N/A',
+           avatarUrl: r.avatar_url || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&h=150&q=80',
+           budget: r.budget,
+           bio: r.bio,
+           foodPreference: r.food_preference,
+           smoking: r.smoking,
+           drinking: r.drinking,
+           sleepTime: r.sleep_time,
+           wakeTime: r.wake_time,
+           studyHabits: r.study_habits,
+           cleanliness: r.cleanliness
+        }));
+        setRoommates(mappedData as any);
       }
     } catch (err: any) {
       console.error(err);
-      setError('Could not connect to the server. Please verify the backend is running.');
+      setError(err.message || 'Could not fetch roommates. Is the edge function deployed?');
     } finally {
       setLoading(false);
     }
@@ -144,10 +155,10 @@ export const RoommatesPage: React.FC = () => {
 
   // Run fetch on mount and filter changes
   useEffect(() => {
-    if (token) {
+    if (user) {
       fetchRoommates();
     }
-  }, [token, foodFilter, cleanFilter, smokeFilter]);
+  }, [user, foodFilter, cleanFilter, smokeFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -172,27 +183,36 @@ export const RoommatesPage: React.FC = () => {
     setUpdatingPref(true);
     setPrefError(null);
     try {
-      const res = await fetch(`${API_URL}/roommates/profile`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(prefFormData)
-      });
-      const data = await res.json();
-      if (data.success) {
-        if (updateProfile) {
-          await updateProfile(prefFormData);
-        }
+      const payload = {
+        budget: prefFormData.budget,
+        food_preference: prefFormData.foodPreference,
+        smoking: prefFormData.smoking,
+        drinking: prefFormData.drinking,
+        sleep_time: prefFormData.sleepTime,
+        wake_time: prefFormData.wakeTime,
+        study_habits: prefFormData.studyHabits,
+        cleanliness: prefFormData.cleanliness,
+        bio: prefFormData.bio,
+        has_roommate_profile: true
+      };
+
+      const { error } = await supabase
+        .from('profiles')
+        .update(payload)
+        .eq('id', user!.id);
+
+      if (!error) {
+        // Re-sync Auth Context (since it caches `user`)
+        await updateProfile(payload as any);
         setShowPrefModal(false);
         setWizardStep(1);
         fetchRoommates();
       } else {
-        setPrefError(data.message || 'Failed to update roommate profile.');
+        setPrefError(error.message || 'Failed to update roommate profile.');
       }
     } catch (err: any) {
-      setPrefError('Server connection error. Please try again.');
+      console.error(err);
+      setPrefError(err.message || 'Network error.');
     } finally {
       setUpdatingPref(false);
     }
