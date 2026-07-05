@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@theme {
+  --color-crimson: #C41E3A;
+  --color-cream: #F5F3EE;
+  --color-ink: #1A1A1A;
+  --color-forest: #1F3D2B;
+  --color-blush: #F9C9C4;
+  
+  --color-primary: var(--color-crimson);
+  --color-primary-hover: #a11830;
+  
+  --color-background: var(--color-cream);
+  --color-foreground: var(--color-ink);
+  
+  --color-surface: #ffffff;
+  --color-surface-hover: #f9f9f9;
+  --color-border: var(--color-ink);
+  
+  --color-text-muted: #6b6b6b;
+  --color-text-light: #9ca3af;
+  
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-handwriting: var(--font-caveat), cursive;
+  --font-mono: var(--font-space-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+@layer base {
+  body {
+    @apply font-sans text-foreground bg-background selection:bg-primary/20 selection:text-primary;
+  }
+}
+
+@layer utilities {
+  .shadow-soft {
+    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.05);
+  }
+  
+  .shadow-soft-hover {
+    box-shadow: 0 8px 30px -4px rgba(0, 0, 0, 0.08);
+  }
+}
